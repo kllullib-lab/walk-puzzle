@@ -1,0 +1,224 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ImagePlus, Share2, Play, Square, Users, User } from 'lucide-react';
+import { createClient } from '@supabase/supabase-js';
+import { shuffledOrder, unlockedCount, kstDate, streak, haversineM } from './lib';
+
+const supaUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+const supaKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+const supabase = supaUrl && supaKey ? createClient(supaUrl, supaKey) : null;
+
+// IndexedDB tiny wrapper (photo blob only, no location)
+function idb<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  return new Promise((res, rej) => {
+    const open = indexedDB.open('walk-puzzle', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('kv');
+    open.onsuccess = () => { const r = fn(open.result.transaction('kv', mode).objectStore('kv')); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); };
+    open.onerror = () => rej(open.error);
+  });
+}
+const idbGet = (k: string) => idb('readonly', s => s.get(k));
+const idbSet = (k: string, v: unknown) => idb('readwrite', s => s.put(v, k));
+
+// Canvas re-encode: strips EXIF/GPS, max size
+async function processPhoto(file: File, max = 1080): Promise<Blob> {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+  c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('encode')), 'image/jpeg', 0.85));
+}
+
+type Mode = 'solo' | 'room';
+
+export default function App() {
+  const [mode, setMode] = useState<Mode>('solo');
+  const [tiles, setTiles] = useState<25 | 100>(100);
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [distanceM, setDistanceM] = useState(() => Number(localStorage.getItem('wp-distance') || 0));
+  const [days, setDays] = useState<Record<string, number>>(() => JSON.parse(localStorage.getItem('wp-days') || '{}'));
+  const [walking, setWalking] = useState(false);
+  const [sessionM, setSessionM] = useState(0);
+  const [toast, setToast] = useState('');
+  const [popped, setPopped] = useState<number | null>(null);
+  const [room, setRoom] = useState<{ id: string; code: string; name: string; total: number; cover?: string } | null>(null);
+  const [roomDistanceM, setRoomDistanceM] = useState(0);
+  const [nickname, setNickname] = useState(localStorage.getItem('wp-nick') || '');
+  const watchRef = useRef<number | null>(null);
+  const lastRef = useRef<{ lat: number; lon: number } | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const anonId = useMemo(() => { let id = localStorage.getItem('wp-anon'); if (!id) { id = crypto.randomUUID(); localStorage.setItem('wp-anon', id); } return id; }, []);
+
+  const perTileM = mode === 'room' ? 1000 : tiles === 25 ? 1000 : 300;
+  const total = mode === 'room' ? (room?.total ?? 100) : tiles;
+  const totalM = mode === 'room' ? roomDistanceM : distanceM;
+  const opened = unlockedCount(totalM, perTileM, total);
+  const order = useMemo(() => shuffledOrder(total, mode === 'room' ? (room?.code ?? 'room') : 'solo-' + tiles), [total, mode, room?.code, tiles]);
+  const openSet = useMemo(() => new Set(order.slice(0, opened)), [order, opened]);
+  const nextM = opened >= total ? 0 : perTileM - (totalM % perTileM);
+  const streakDays = streak(days);
+  const todayM = days[kstDate()] || 0;
+  const cols = Math.sqrt(total);
+
+  useEffect(() => { idbGet('photo').then(b => { if (b instanceof Blob) setPhoto(URL.createObjectURL(b)); }).catch(() => {}); }, []);
+  useEffect(() => {
+    const ua = navigator.userAgent;
+    if (/KAKAOTALK|Twitter|Daangn|Instagram/i.test(ua)) setToast('인앱 브라우저에서는 GPS가 제한될 수 있어요. 기본 브라우저를 추천해요.');
+    const code = new URLSearchParams(location.search).get('room');
+    if (code) { setMode('room'); void joinRoom(code); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => { if (opened > 0) { setPopped(order[opened - 1]); const t = setTimeout(() => setPopped(null), 500); return () => clearTimeout(t); } }, [opened, order]);
+
+  const addDistance = (m: number) => {
+    setSessionM(s => s + m);
+    if (mode === 'solo') {
+      setDistanceM(d => { const v = d + m; localStorage.setItem('wp-distance', String(v)); return v; });
+    } else {
+      setRoomDistanceM(d => d + m);
+    }
+    setDays(prev => { const next = { ...prev, [kstDate()]: (prev[kstDate()] || 0) + m }; localStorage.setItem('wp-days', JSON.stringify(next)); return next; });
+  };
+
+  const startWalk = () => {
+    if (!navigator.geolocation) { setToast('이 브라우저는 위치를 지원하지 않아요.'); return; }
+    lastRef.current = null; setSessionM(0); setWalking(true);
+    watchRef.current = navigator.geolocation.watchPosition(
+      pos => {
+        const cur = { lat: pos.coords.latitude, lon: pos.coords.longitude }; // memory only, discarded
+        if (lastRef.current && pos.coords.accuracy < 50) {
+          const m = haversineM(lastRef.current, cur);
+          if (m >= 3 && m < 100) addDistance(m);
+        }
+        lastRef.current = cur;
+      },
+      () => setToast('위치 권한을 허용해 주세요.'),
+      { enableHighAccuracy: true, maximumAge: 3000 }
+    );
+  };
+  const stopWalk = async () => {
+    if (watchRef.current !== null) navigator.geolocation.clearWatch(watchRef.current);
+    watchRef.current = null; lastRef.current = null; setWalking(false);
+    if (mode === 'room' && room && supabase && sessionM >= 10) {
+      await supabase.from('contributions').insert({ room_id: room.id, anon_id: anonId, nickname: nickname || '익명', distance_m: Math.round(sessionM) });
+      void loadRoomDistance(room.id);
+    }
+  };
+
+  const onPhoto = async (f: File | undefined) => {
+    if (!f) return;
+    const blob = await processPhoto(f, mode === 'room' ? 512 : 1080);
+    if (mode === 'solo') { await idbSet('photo', blob); setPhoto(URL.createObjectURL(blob)); }
+    else if (supabase && room) {
+      const path = `${room.code}/cover.jpg`;
+      await supabase.storage.from('partner-puzzle-covers').upload(path, blob, { upsert: true, contentType: 'image/jpeg' });
+      const { data } = supabase.storage.from('partner-puzzle-covers').getPublicUrl(path);
+      await supabase.from('rooms').update({ cover_url: data.publicUrl }).eq('id', room.id);
+      setRoom({ ...room, cover: data.publicUrl + '?v=' + Date.now() });
+    } else setPhoto(URL.createObjectURL(blob));
+  };
+
+  const loadRoomDistance = async (roomId: string) => {
+    if (!supabase) return;
+    const { data } = await supabase.from('contributions').select('distance_m').eq('room_id', roomId);
+    setRoomDistanceM((data || []).reduce((s, r) => s + r.distance_m, 0));
+  };
+  const createRoom = async () => {
+    if (!supabase) { setToast('함께 열기는 서버 설정 후 사용할 수 있어요.'); return; }
+    const name = prompt('방 이름'); if (!name) return;
+    const code = Math.random().toString(36).slice(2, 8).toUpperCase();
+    const { data, error } = await supabase.from('rooms').insert({ code, name, total_tiles: 100, per_tile_m: 1000 }).select().single();
+    if (error || !data) { setToast('방 생성에 실패했어요.'); return; }
+    setRoom({ id: data.id, code, name, total: 100 }); setRoomDistanceM(0);
+    history.replaceState(null, '', '?room=' + code);
+  };
+  const joinRoom = async (codeRaw?: string) => {
+    if (!supabase) { setToast('함께 열기는 서버 설정 후 사용할 수 있어요.'); return; }
+    const code = (codeRaw || prompt('초대 코드') || '').trim().toUpperCase(); if (!code) return;
+    const { data } = await supabase.from('rooms').select('*').eq('code', code).single();
+    if (!data) { setToast('방을 찾지 못했어요.'); return; }
+    setRoom({ id: data.id, code: data.code, name: data.name, total: data.total_tiles, cover: data.cover_url || undefined });
+    void loadRoomDistance(data.id);
+  };
+
+  const saveCard = async () => {
+    const W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+    const src = mode === 'room' ? room?.cover : photo;
+    if (src) {
+      const img = new Image(); img.crossOrigin = 'anonymous';
+      await new Promise<void>(res => { img.onload = () => res(); img.onerror = () => res(); img.src = src; });
+      const size = 960, x = 60, y = 60, cell = size / cols;
+      const scale = Math.max(size / img.width, size / img.height);
+      ctx.save(); ctx.beginPath(); ctx.rect(x, y, size, size); ctx.clip();
+      ctx.drawImage(img, x + (size - img.width * scale) / 2, y + (size - img.height * scale) / 2, img.width * scale, img.height * scale);
+      for (let i = 0; i < total; i++) if (!openSet.has(i)) { ctx.fillStyle = 'rgba(255,255,255,0.82)'; ctx.fillRect(x + (i % cols) * cell, y + Math.floor(i / cols) * cell, cell, cell); }
+      ctx.restore();
+    }
+    ctx.fillStyle = '#111827'; ctx.font = 'bold 54px sans-serif';
+    ctx.fillText(`${opened} / ${total}칸 열림`, 60, 1130);
+    ctx.font = '40px sans-serif'; ctx.fillStyle = '#6b7280';
+    ctx.fillText(`연속 ${streakDays}일 · 오늘 ${(todayM / 1000).toFixed(2)}km`, 60, 1200);
+    const a = document.createElement('a'); a.download = 'walk-puzzle.png'; a.href = c.toDataURL('image/png'); a.click();
+  };
+
+  const cover = mode === 'room' ? room?.cover : photo;
+
+  return (
+    <div className="mx-auto max-w-md min-h-dvh px-5 py-5 flex flex-col gap-4">
+      <header className="flex items-center justify-between">
+        <h1 className="text-xl font-black">산책 퍼즐</h1>
+        <div className="flex rounded-full bg-gray-100 p-1 text-sm font-bold">
+          <button onClick={() => setMode('solo')} className={`px-3 py-1.5 rounded-full flex items-center gap-1 ${mode === 'solo' ? 'bg-white shadow' : 'text-gray-500'}`}><User size={14} />혼자 열기</button>
+          <button onClick={() => setMode('room')} className={`px-3 py-1.5 rounded-full flex items-center gap-1 ${mode === 'room' ? 'bg-white shadow' : 'text-gray-500'}`}><Users size={14} />함께 열기</button>
+        </div>
+      </header>
+
+      {mode === 'solo' ? (
+        <div className="flex gap-2 text-sm font-bold">
+          {([25, 100] as const).map(n => (
+            <button key={n} onClick={() => setTiles(n)} className={`px-3 py-1.5 rounded-full border ${tiles === n ? 'bg-gray-900 text-white' : 'text-gray-500'}`}>{n}칸 · {n === 25 ? '1km' : '0.3km'}당 1칸</button>
+          ))}
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-2 text-sm font-bold items-center">
+          <input value={nickname} onChange={e => { setNickname(e.target.value); localStorage.setItem('wp-nick', e.target.value); }} placeholder="닉네임" className="border rounded-full px-3 py-1.5 w-28" />
+          <button onClick={createRoom} className="px-3 py-1.5 rounded-full bg-gray-900 text-white">방 만들기</button>
+          <button onClick={() => joinRoom()} className="px-3 py-1.5 rounded-full border">코드로 참여</button>
+          {room && <span className="text-gray-500">{room.name} · 코드 {room.code}</span>}
+        </div>
+      )}
+
+      <div className="relative aspect-square w-full rounded-3xl overflow-hidden bg-gray-100">
+        {cover ? <img src={cover} alt="" className="absolute inset-0 w-full h-full object-cover" />
+          : <div className="absolute inset-0 grid place-items-center text-gray-400 text-sm">사진을 올려주세요</div>}
+        <div className="absolute inset-0 grid" style={{ gridTemplateColumns: `repeat(${cols},1fr)` }}>
+          {Array.from({ length: total }, (_, i) => (
+            <div key={i} className="relative border border-white/40">
+              {!openSet.has(i) && <div className="absolute inset-0 bg-white/80 backdrop-blur-[2px] grid place-items-center text-gray-300 text-xs select-none">🐾</div>}
+              {popped === i && <div className="absolute inset-0 bg-white tile-pop" />}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <div className="h-2 rounded-full bg-gray-100 overflow-hidden"><div className="h-full bg-amber-400 transition-all" style={{ width: `${(opened / total) * 100}%` }} /></div>
+        <p className="mt-2 text-sm text-gray-600 font-medium">{opened} / {total}칸 열림 · 다음 칸까지 {Math.ceil(nextM)}m · 연속 {streakDays}일</p>
+      </div>
+
+      <button onClick={walking ? stopWalk : startWalk} className={`w-full py-5 rounded-3xl text-lg font-black text-white flex items-center justify-center gap-2 ${walking ? 'bg-gray-900' : 'bg-amber-400 text-gray-900'}`}>
+        {walking ? <><Square size={20} />멈춤 · {(sessionM / 1000).toFixed(2)}km</> : <><Play size={20} />산책 시작</>}
+      </button>
+
+      <div className="flex justify-center gap-3">
+        <button onClick={() => fileRef.current?.click()} className="p-3 rounded-full border" aria-label="사진 바꾸기"><ImagePlus size={20} /></button>
+        <button onClick={saveCard} className="p-3 rounded-full border" aria-label="공유 카드 저장"><Share2 size={20} /></button>
+        <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={e => void onPhoto(e.target.files?.[0])} />
+      </div>
+
+      {toast && <div className="fixed bottom-5 left-1/2 -translate-x-1/2 bg-gray-900 text-white text-sm px-4 py-2.5 rounded-full shadow" onClick={() => setToast('')}>{toast}</div>}
+    </div>
+  );
+}

@@ -1,0 +1,5 @@
+export function shuffledOrder(total:number,seed:string):number[]{let h=2166136261;for(const c of seed){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}const rnd=()=>{h=Math.imul(h^h>>>15,2246822519);h^=h>>>13;return(h>>>0)/4294967296};const a=Array.from({length:total},(_,i)=>i);for(let i=a.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+export function unlockedCount(distanceM:number,perTileM:number,total:number){return Math.min(total,Math.floor(distanceM/perTileM))}
+export function kstDate(d=new Date()){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(d)}
+export function streak(days:Record<string,number>,today=kstDate()){let n=0;const d=new Date(today+'T12:00:00+09:00');while((days[kstDate(d)]||0)>=100){n++;d.setDate(d.getDate()-1)}return n}
+export function haversineM(a:{lat:number;lon:number},b:{lat:number;lon:number}){const R=6371000,t=(x:number)=>x*Math.PI/180;const dLat=t(b.lat-a.lat),dLon=t(b.lon-a.lon);const s=Math.sin(dLat/2)**2+Math.cos(t(a.lat))*Math.cos(t(b.lat))*Math.sin(dLon/2)**2;return 2*R*Math.asin(Math.sqrt(s))}
