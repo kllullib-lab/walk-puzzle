@@ -35,6 +35,8 @@ type Mode = 'solo' | 'room';
 
 export default function App() {
   const [mode, setMode] = useState<Mode>('solo');
+  const [entered,setEntered]=useState(()=>new URLSearchParams(location.search).has('room'));
+  const [demoOpen,setDemoOpen]=useState<number[]>([2,7,11,14]);
   const [tiles, setTiles] = useState<25 | 100>(100);
   const [photo, setPhoto] = useState<string | null>(null);
   const [distanceM, setDistanceM] = useState(() => Number(localStorage.getItem('wp-distance') || 0));
@@ -77,6 +79,7 @@ export default function App() {
     if (code) { setMode('room'); void joinRoom(code); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useEffect(()=>{ if(entered) return; const iv=setInterval(()=>{ setDemoOpen(prev=>{ const closed=Array.from({length:25},(_,i)=>i).filter(i=>!prev.includes(i)); if(!closed.length) return [2,7,11,14]; return [...prev,closed[Math.floor(Math.random()*closed.length)]]; }); },2000); return ()=>clearInterval(iv); },[entered]);
   useEffect(() => { if (opened > 0) { setPopped(order[opened - 1]); const t = setTimeout(() => setPopped(null), 500); return () => clearTimeout(t); } }, [opened, order]);
 
   const addDistance = (m: number) => {
@@ -211,6 +214,33 @@ export default function App() {
   const [sheet,setSheet]=useState(false);
   const [roomPhotos,setRoomPhotos]=useState<{nickname:string;image_url:string}[]>([]);
   const cover = mode === 'room' ? room?.cover : photo;
+
+
+  if (!entered) return (
+    <div className="min-h-[100dvh] flex flex-col items-center justify-between px-6 py-8 max-w-md mx-auto" style={{background:'radial-gradient(circle at 20% 10%, #ffe4d6 0, transparent 45%), radial-gradient(circle at 85% 30%, #e6e0ff 0, transparent 45%), #FAFAF7'}}>
+      <div className="text-xs font-black tracking-[0.25em] text-gray-500">🐾 WALK &amp; REVEAL</div>
+      <div className="w-full">
+        <div className="relative aspect-square w-full max-w-[340px] mx-auto rounded-3xl border border-black/5 shadow-xl overflow-hidden bg-gradient-to-br from-amber-100 via-rose-100 to-violet-200">
+          <div className="absolute inset-0 grid grid-cols-5">
+            {Array.from({length:25},(_,i)=>(
+              <button key={i} onClick={()=>{navigator.vibrate?.(15);setDemoOpen(p=>p.includes(i)?p:[...p,i]);}} className="relative border border-white/50">
+                {!demoOpen.includes(i)&&<span className="absolute inset-0 bg-gradient-to-br from-gray-50 to-gray-200 grid place-items-center text-gray-300 text-sm">🐾</span>}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="relative -mt-4 mx-auto w-fit bg-white rounded-full shadow px-4 py-1.5 text-xs font-bold">{demoOpen.length} / 25칸 열림 · 민지님이 +1칸 오픈!</div>
+        <h1 className="mt-7 text-[32px] leading-tight font-black tracking-tight text-center">걸을수록 열리는<br/>비밀 사진</h1>
+        <p className="mt-2 text-center text-gray-500 text-sm">친구들과 각자 한 장씩 몰래 섞고, 같이 걸으며 맞춰보세요.</p>
+      </div>
+      <div className="w-full space-y-2.5">
+        <button onClick={()=>{setMode('solo');setEntered(true);}} className="w-full py-4 rounded-3xl bg-gray-900 text-white font-black text-lg">혼자 열어보기</button>
+        <button onClick={()=>{setMode('room');setEntered(true);}} className="w-full py-4 rounded-3xl border-2 border-gray-900 font-black text-lg bg-white/60">함께 방 만들기</button>
+        <button onClick={()=>{setMode('room');setEntered(true);setTimeout(()=>joinRoom(),50);}} className="w-full text-sm text-gray-500 underline">초대 코드로 입장하기</button>
+        <p className="text-center text-[11px] text-gray-400">설치 없음 · 이동경로 저장 0 · 사진 위치정보 자동 삭제</p>
+      </div>
+    </div>
+  );
 
   return (
     <div className="mx-auto max-w-md min-h-dvh px-5 py-5 flex flex-col gap-4">
