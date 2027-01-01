@@ -130,7 +130,7 @@ export default function App() {
     const code = Math.random().toString(36).slice(2, 8).toUpperCase();
     const { data, error } = await supabase.from('rooms').insert({ code, name, total_tiles: 100, per_tile_m: 1000 }).select().single();
     if (error || !data) { setToast('방 생성에 실패했어요.'); return; }
-    setRoom({ id: data.id, code, name, total: 100 }); setRoomDistanceM(0);
+    localStorage.setItem('wp-room-owner-'+data.id,'1'); setRoom({ id: data.id, code, name, total: 100 }); setRoomDistanceM(0);
     history.replaceState(null, '', '?room=' + code);
   };
   const joinRoom = async (codeRaw?: string) => {
@@ -154,7 +154,7 @@ export default function App() {
       const scale = Math.max(size / img.width, size / img.height);
       ctx.save(); ctx.beginPath(); ctx.rect(x, y, size, size); ctx.clip();
       ctx.drawImage(img, x + (size - img.width * scale) / 2, y + (size - img.height * scale) / 2, img.width * scale, img.height * scale);
-      for (let i = 0; i < total; i++) if (!openSet.has(i)) { ctx.fillStyle = 'rgba(255,255,255,0.82)'; ctx.fillRect(x + (i % cols) * cell, y + Math.floor(i / cols) * cell, cell, cell); }
+      for (let i = 0; i < total; i++) if (!openSet.has(i)) { ctx.fillStyle = '#e5e7eb'; ctx.fillRect(x + (i % cols) * cell, y + Math.floor(i / cols) * cell, cell, cell); }
       ctx.restore();
     }
     ctx.fillStyle = '#111827'; ctx.font = 'bold 54px sans-serif';
@@ -192,12 +192,12 @@ export default function App() {
       )}
 
       <div className="relative aspect-square w-full rounded-3xl overflow-hidden bg-gray-100">
-        {cover ? <img src={cover} alt="" className="absolute inset-0 w-full h-full object-cover" />
+        {cover ? <img src={cover} alt="" className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none" draggable={false} onContextMenu={e=>e.preventDefault()} style={{WebkitTouchCallout:'none'}} />
           : <div className="absolute inset-0 grid place-items-center text-gray-400 text-sm">사진을 올려주세요</div>}
         <div className="absolute inset-0 grid" style={{ gridTemplateColumns: `repeat(${cols},1fr)` }}>
           {Array.from({ length: total }, (_, i) => (
             <div key={i} className="relative border border-white/40">
-              {!openSet.has(i) && <div className="absolute inset-0 bg-white/80 backdrop-blur-[2px] grid place-items-center text-gray-300 text-xs select-none">🐾</div>}
+              {!openSet.has(i) && <div className="absolute inset-0 bg-gradient-to-br from-gray-100 to-gray-200 grid place-items-center text-gray-300 text-xs select-none">🐾</div>}
               {popped === i && <div className="absolute inset-0 bg-white tile-pop" />}
             </div>
           ))}
@@ -214,11 +214,12 @@ export default function App() {
       </button>
 
       <div className="flex justify-center gap-3">
-        <button onClick={() => fileRef.current?.click()} className="p-3 rounded-full border" aria-label="사진 바꾸기"><ImagePlus size={20} /></button>
+        {(mode==='solo'||(room&&localStorage.getItem('wp-room-owner-'+room.id)))&&<button onClick={() => fileRef.current?.click()} className="p-3 rounded-full border" aria-label="사진 바꾸기"><ImagePlus size={20} /></button>}
         <button onClick={saveCard} className="p-3 rounded-full border" aria-label="공유 카드 저장"><Share2 size={20} /></button>
         <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={e => void onPhoto(e.target.files?.[0])} />
       </div>
 
+      {opened>=total&&total>0&&<div className="text-center font-black text-lg">🎉 완성! 전체 사진이 공개됐어요</div>}
       {toast && <div className="fixed bottom-5 left-1/2 -translate-x-1/2 bg-gray-900 text-white text-sm px-4 py-2.5 rounded-full shadow" onClick={() => setToast('')}>{toast}</div>}
     </div>
   );
