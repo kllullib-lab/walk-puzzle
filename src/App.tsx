@@ -254,9 +254,9 @@ export default function App() {
     <div className="mx-auto max-w-md min-h-dvh px-5 py-5 flex flex-col gap-4">
       <header className="flex items-center justify-between">
         <h1 className="text-xl font-black">산책 퍼즐</h1>
-        <div className="flex rounded-full bg-gray-100 p-1 text-sm font-bold">
-          <button disabled={walking} onClick={() => setMode('solo')} className={`px-3 py-1.5 rounded-full flex items-center gap-1 ${mode === 'solo' ? 'bg-white shadow' : 'text-gray-500'}`}><User size={14} />혼자 열기</button>
-          <button disabled={walking} onClick={() => setMode('room')} className={`px-3 py-1.5 rounded-full flex items-center gap-1 ${mode === 'room' ? 'bg-white shadow' : 'text-gray-500'}`}><Users size={14} />함께 열기</button>
+        <div className="flex w-52 rounded-full bg-white/70 border-2 border-[#A9C49B] p-1 text-sm font-bold">
+          <button disabled={walking} onClick={() => setMode('solo')} className={`flex-1 px-3 py-2 rounded-full flex items-center justify-center gap-1 border-2 ${mode === 'solo' ? 'bg-[#FFD23F] border-[#143A25]' : 'bg-white border-[#A9C49B] text-[#3F5C49]'}`}><User size={14} />혼자 열기</button>
+          <button disabled={walking} onClick={() => setMode('room')} className={`flex-1 px-3 py-2 rounded-full flex items-center justify-center gap-1 border-2 ${mode === 'room' ? 'bg-[#FFD23F] border-[#143A25]' : 'bg-white border-[#A9C49B] text-[#3F5C49]'}`}><Users size={14} />함께 열기</button>
         </div>
       </header>
 
@@ -275,7 +275,7 @@ export default function App() {
         </div>
       )}
 
-      {mode==='room'&&participants.length>0&&<div className="flex items-center gap-1.5 overflow-x-auto text-xs font-bold">{participants.slice(0,5).map(p=><span key={p.nickname} className="px-2.5 py-1 rounded-full bg-gray-100 whitespace-nowrap">{p.nickname} {(p.m/1000).toFixed(1)}km</span>)}{participants.length>5&&<button onClick={()=>setSheet(true)} className="px-2.5 py-1 rounded-full bg-gray-900 text-white">+{participants.length-5}명</button>}<button onClick={()=>setSheet(true)} className="text-gray-400 whitespace-nowrap">전체보기</button></div>}
+      {mode==='room'&&room&&<div className="flex items-center gap-1.5 overflow-x-auto text-xs font-bold">{participants.length===0&&<span className="px-2.5 py-1 rounded-full bg-white border-2 border-[#A9C49B] whitespace-nowrap">{nickname||'나'} · 참여 중</span>}{participants.slice(0,5).map(p=><span key={p.nickname} className="px-2.5 py-1 rounded-full bg-white border-2 border-[#A9C49B] whitespace-nowrap">{p.nickname} {(p.m/1000).toFixed(1)}km</span>)}{participants.length>5&&<button onClick={()=>setSheet(true)} className="px-2.5 py-1 rounded-full bg-gray-900 text-white">+{participants.length-5}명</button>}<button onClick={()=>setSheet(true)} className="text-gray-400 whitespace-nowrap">전체보기</button></div>}
       <div className="md:flex md:gap-4 md:items-start">
       <div className="relative aspect-square md:flex-1 w-full rounded-3xl overflow-hidden bg-gray-100">
         {cover ? <img src={cover} alt="" className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none" draggable={false} onContextMenu={e=>e.preventDefault()} style={{WebkitTouchCallout:'none'}} />
