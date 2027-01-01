@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ImagePlus, Share2, Play, Square, Users, User } from 'lucide-react';
 import { createClient } from '@supabase/supabase-js';
-import { shuffledOrder, unlockedCount, kstDate, streak, haversineM } from './lib';
+import { unlockedCount, kstDate, streak, haversineM } from './lib';
+import { puzzleOrder } from './utils/puzzleOrder';
 
 const supaUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const supaKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
@@ -53,12 +54,12 @@ export default function App() {
   const total = mode === 'room' ? (room?.total ?? 100) : tiles;
   const totalM = mode === 'room' ? roomDistanceM : distanceM;
   const opened = unlockedCount(totalM, perTileM, total);
-  const order = useMemo(() => shuffledOrder(total, mode === 'room' ? (room?.code ?? 'room') : 'solo-' + tiles), [total, mode, room?.code, tiles]);
+  const cols = Math.sqrt(total);
+  const order = useMemo(() => puzzleOrder(mode === 'room' ? (room?.id ?? 'room') : 'solo-' + tiles, cols), [mode, room?.id, tiles, cols]);
   const openSet = useMemo(() => new Set(order.slice(0, opened)), [order, opened]);
   const nextM = opened >= total ? 0 : perTileM - (totalM % perTileM);
   const streakDays = streak(days);
   const todayM = days[kstDate()] || 0;
-  const cols = Math.sqrt(total);
 
   useEffect(() => { idbGet('photo').then(b => { if (b instanceof Blob) setPhoto(URL.createObjectURL(b)); }).catch(() => {}); }, []);
   useEffect(() => {
