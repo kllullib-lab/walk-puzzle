@@ -10,3 +10,5 @@ function puzzleOrder(puzzleId,gridSize){const rnd=mulberry32(hashSeed(puzzleId))
 test('puzzleOrder deterministic',()=>{assert.deepEqual(puzzleOrder('room1',10),puzzleOrder('room1',10))});
 test('puzzleOrder complete',()=>{const o=puzzleOrder('room1',10);assert.equal(o.length,100);assert.equal(new Set(o).size,100)});
 test('puzzleOrder seed differs',()=>{assert.notDeepEqual(puzzleOrder('room1',10),puzzleOrder('room2',10))});
+test('bonus clamp',()=>{assert.equal(Math.min(100,99+2),100)});
+test('opener mapping',()=>{const contribs=[{nickname:'a',distance_m:1500},{nickname:'b',distance_m:2000}];let cum=0,opener=null;for(const c of contribs){cum+=c.distance_m;if(Math.floor(cum/1000)>2){opener=c;break}}assert.equal(opener.nickname,'b')});

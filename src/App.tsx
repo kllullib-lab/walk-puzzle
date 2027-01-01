@@ -44,6 +44,10 @@ export default function App() {
   const [popped, setPopped] = useState<number | null>(null);
   const [room, setRoom] = useState<{ id: string; code: string; name: string; total: number; cover?: string } | null>(null);
   const [roomDistanceM, setRoomDistanceM] = useState(0);
+  const [contribs, setContribs] = useState<{nickname:string;distance_m:number;created_at:string}[]>([]);
+  const [guessCount, setGuessCount] = useState(0);
+  const [guesses, setGuesses] = useState<{nickname:string;guess:string}[]>([]);
+  const [replay, setReplay] = useState<number|null>(null);
   const [nickname, setNickname] = useState(localStorage.getItem('wp-nick') || '');
   const watchRef = useRef<number | null>(null);
   const lastRef = useRef<{ lat: number; lon: number } | null>(null);
@@ -53,10 +57,13 @@ export default function App() {
   const perTileM = mode === 'room' ? 1000 : tiles === 25 ? 1000 : 300;
   const total = mode === 'room' ? (room?.total ?? 100) : tiles;
   const totalM = mode === 'room' ? roomDistanceM : distanceM;
-  const opened = unlockedCount(totalM, perTileM, total);
+  const bonus = mode==='solo' ? (Object.values(days).some(v=>v>=100)?1:0) + (streak(days)>=3?1:0) : 0;
+  const opened = Math.min(total, unlockedCount(totalM, perTileM, total) + bonus);
   const cols = Math.sqrt(total);
   const order = useMemo(() => puzzleOrder(mode === 'room' ? (room?.id ?? 'room') : 'solo-' + tiles, cols), [mode, room?.id, tiles, cols]);
   const openSet = useMemo(() => new Set(order.slice(0, opened)), [order, opened]);
+  const openerOf = (tile:number)=>{ const idx=order.indexOf(tile); if(idx<0) return null; let cum=0; for(const c of contribs){ cum+=c.distance_m; if(Math.floor(cum/perTileM)>idx) return c; } return null; };
+  const mvp = (()=>{ const m=new Map<string,number>(); contribs.forEach(c=>m.set(c.nickname,(m.get(c.nickname)||0)+c.distance_m)); return [...m.entries()].sort((a,b)=>b[1]-a[1])[0]?.[0]; })();
   const nextM = opened >= total ? 0 : perTileM - (totalM % perTileM);
   const streakDays = streak(days);
   const todayM = days[kstDate()] || 0;
@@ -99,7 +106,7 @@ export default function App() {
   };
   const stopWalk = async () => {
     if (watchRef.current !== null) navigator.geolocation.clearWatch(watchRef.current);
-    watchRef.current = null; lastRef.current = null; setWalking(false);
+    watchRef.current = null; lastRef.current = null; setWalking(false); if(sessionM>=100&&!localStorage.getItem('wp-first-bonus')){localStorage.setItem('wp-first-bonus','1');setToast('첫 산책 보너스! +1칸 열렸어요');}
     if (mode === 'room' && room && supabase && sessionM >= 10) {
       await supabase.from('contributions').insert({ room_id: room.id, anon_id: anonId, nickname: nickname || '익명', distance_m: Math.round(sessionM) });
       void loadRoomDistance(room.id);
@@ -121,8 +128,10 @@ export default function App() {
 
   const loadRoomDistance = async (roomId: string) => {
     if (!supabase) return;
-    const { data } = await supabase.from('contributions').select('distance_m').eq('room_id', roomId);
-    setRoomDistanceM((data || []).reduce((s, r) => s + r.distance_m, 0));
+    const { data } = await supabase.from('contributions').select('nickname,distance_m,created_at').eq('room_id', roomId).order('created_at');
+    setContribs(data||[]); setRoomDistanceM((data || []).reduce((s, r) => s + r.distance_m, 0));
+    const g = await supabase.from('guesses').select('nickname,guess').eq('room_id', roomId);
+    setGuesses(g.data||[]); setGuessCount((g.data||[]).length);
   };
   const createRoom = async () => {
     if (!supabase) { setToast('함께 열기는 서버 설정 후 사용할 수 있어요.'); return; }
@@ -160,7 +169,7 @@ export default function App() {
     ctx.fillStyle = '#111827'; ctx.font = 'bold 54px sans-serif';
     ctx.fillText(`${opened} / ${total}칸 열림`, 60, 1130);
     ctx.font = '40px sans-serif'; ctx.fillStyle = '#6b7280';
-    ctx.fillText(`연속 ${streakDays}일 · 오늘 ${(todayM / 1000).toFixed(2)}km`, 60, 1200);
+    ctx.fillText(opened>=total&&mvp?`완주 달성! MVP: ${mvp}`:`연속 ${streakDays}일 · 오늘 ${(todayM / 1000).toFixed(2)}km`, 60, 1200);
     const a = document.createElement('a'); a.download = 'walk-puzzle.png'; a.href = c.toDataURL('image/png'); a.click();
   };
 
@@ -196,8 +205,8 @@ export default function App() {
           : <div className="absolute inset-0 grid place-items-center text-gray-400 text-sm">사진을 올려주세요</div>}
         <div className="absolute inset-0 grid" style={{ gridTemplateColumns: `repeat(${cols},1fr)` }}>
           {Array.from({ length: total }, (_, i) => (
-            <div key={i} className="relative border border-white/40">
-              {!openSet.has(i) && <div className="absolute inset-0 bg-gradient-to-br from-gray-100 to-gray-200 grid place-items-center text-gray-300 text-xs select-none">🐾</div>}
+            <div key={i} className="relative border border-white/40" onClick={()=>{ if(openSet.has(i)&&mode==='room'){ const o=openerOf(i); if(o) setToast(`${o.nickname}님이 ${(o.distance_m/1000).toFixed(2)}km 걸어서 열었어요!`); } }}>
+              {!(replay!==null ? order.slice(0,replay).includes(i) : openSet.has(i)) && <div className="absolute inset-0 bg-gradient-to-br from-gray-100 to-gray-200 grid place-items-center text-gray-300 text-xs select-none">🐾</div>}
               {popped === i && <div className="absolute inset-0 bg-white tile-pop" />}
             </div>
           ))}
@@ -219,7 +228,8 @@ export default function App() {
         <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={e => void onPhoto(e.target.files?.[0])} />
       </div>
 
-      {opened>=total&&total>0&&<div className="text-center font-black text-lg">🎉 완성! 전체 사진이 공개됐어요</div>}
+      {mode==='room'&&room&&opened<total&&<button className="text-sm text-gray-500 underline" onClick={async()=>{const g=prompt('무슨 사진일까요? 추리 남기기'); if(g&&supabase){await supabase.from('guesses').upsert({room_id:room.id,anon_id:anonId,nickname:nickname||'익명',guess:g},{onConflict:'room_id,anon_id'}); void loadRoomDistance(room.id);}}}>무슨 사진일까요? 추리 남기기 · 추리 {guessCount}명 참여</button>}
+      {opened>=total&&total>0&&<div className="text-center font-black text-lg">🎉 완성! 전체 사진이 공개됐어요{mvp&&<div className="text-sm font-bold text-gray-500">MVP: {mvp}</div>}{guesses.length>0&&<div className="text-sm font-medium text-gray-600">{guesses.map(g=>`${g.nickname}: ${g.guess}`).join(' · ')}</div>}<button className="block mx-auto mt-1 text-sm underline" onClick={()=>{let n=0;setReplay(0);const iv=setInterval(()=>{n+=Math.ceil(total/30);if(n>=total){setReplay(null);clearInterval(iv);}else setReplay(n);},100);}}>리플레이 다시 보기</button></div>}
       {toast && <div className="fixed bottom-5 left-1/2 -translate-x-1/2 bg-gray-900 text-white text-sm px-4 py-2.5 rounded-full shadow" onClick={() => setToast('')}>{toast}</div>}
     </div>
   );
