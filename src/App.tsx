@@ -42,7 +42,7 @@ export default function App() {
   const [sessionM, setSessionM] = useState(0);
   const [toast, setToast] = useState('');
   const [popped, setPopped] = useState<number | null>(null);
-  const [room, setRoom] = useState<{ id: string; code: string; name: string; total: number; cover?: string } | null>(null);
+  const [room, setRoom] = useState<{ id: string; code: string; name: string; total: number; cover?: string; perTile?: number } | null>(null);
   const [roomDistanceM, setRoomDistanceM] = useState(0);
   const [contribs, setContribs] = useState<{nickname:string;distance_m:number;created_at:string}[]>([]);
   const [guessCount, setGuessCount] = useState(0);
@@ -54,7 +54,7 @@ export default function App() {
   const fileRef = useRef<HTMLInputElement>(null);
   const anonId = useMemo(() => { let id = localStorage.getItem('wp-anon'); if (!id) { id = crypto.randomUUID(); localStorage.setItem('wp-anon', id); } return id; }, []);
 
-  const perTileM = mode === 'room' ? 1000 : tiles === 25 ? 1000 : 300;
+  const perTileM = mode === 'room' ? (room?.perTile ?? 1000) : tiles === 25 ? 1000 : 300;
   const total = mode === 'room' ? (room?.total ?? 100) : tiles;
   const totalM = mode === 'room' ? roomDistanceM : distanceM;
   const bonus = mode==='solo' ? (Object.values(days).some(v=>v>=100)?1:0) + (streak(days)>=3?1:0) : 0;
@@ -135,11 +135,11 @@ export default function App() {
   };
   const createRoom = async () => {
     if (!supabase) { setToast('함께 열기는 서버 설정 후 사용할 수 있어요.'); return; }
-    const name = prompt('방 이름'); if (!name) return;
+    const name = prompt('방 이름'); if (!name) return; const preset = prompt('칸당 거리: 소규모 1 / 중규모 2 / 대형 5 (km)','1'); const perTile = ([1,2,5].includes(Number(preset))?Number(preset):1)*1000;
     const code = Math.random().toString(36).slice(2, 8).toUpperCase();
-    const { data, error } = await supabase.from('rooms').insert({ code, name, total_tiles: 100, per_tile_m: 1000 }).select().single();
+    const { data, error } = await supabase.from('rooms').insert({ code, name, total_tiles: 100, per_tile_m: perTile }).select().single();
     if (error || !data) { setToast('방 생성에 실패했어요.'); return; }
-    localStorage.setItem('wp-room-owner-'+data.id,'1'); setRoom({ id: data.id, code, name, total: 100 }); setRoomDistanceM(0);
+    localStorage.setItem('wp-room-owner-'+data.id,'1'); setRoom({ id: data.id, code, name, total: 100, perTile }); setRoomDistanceM(0);
     history.replaceState(null, '', '?room=' + code);
   };
   const joinRoom = async (codeRaw?: string) => {
@@ -147,7 +147,7 @@ export default function App() {
     const code = (codeRaw || prompt('초대 코드') || '').trim().toUpperCase(); if (!code) return;
     const { data } = await supabase.from('rooms').select('*').eq('code', code).single();
     if (!data) { setToast('방을 찾지 못했어요.'); return; }
-    setRoom({ id: data.id, code: data.code, name: data.name, total: data.total_tiles, cover: data.cover_url || undefined });
+    setRoom({ id: data.id, code: data.code, name: data.name, total: data.total_tiles, cover: data.cover_url || undefined, perTile: data.per_tile_m });
     void loadRoomDistance(data.id);
   };
 
@@ -173,6 +173,8 @@ export default function App() {
     const a = document.createElement('a'); a.download = 'walk-puzzle.png'; a.href = c.toDataURL('image/png'); a.click();
   };
 
+  const participants = (()=>{ const m=new Map<string,number>(); contribs.forEach(c=>m.set(c.nickname,(m.get(c.nickname)||0)+c.distance_m)); return [...m.entries()].map(([nickname,m])=>({nickname,m,tiles:Math.floor(m/perTileM)})).sort((a,b)=>b.m-a.m); })();
+  const [sheet,setSheet]=useState(false);
   const cover = mode === 'room' ? room?.cover : photo;
 
   return (
@@ -200,7 +202,9 @@ export default function App() {
         </div>
       )}
 
-      <div className="relative aspect-square w-full rounded-3xl overflow-hidden bg-gray-100">
+      {mode==='room'&&participants.length>0&&<div className="flex items-center gap-1.5 overflow-x-auto text-xs font-bold">{participants.slice(0,5).map(p=><span key={p.nickname} className="px-2.5 py-1 rounded-full bg-gray-100 whitespace-nowrap">{p.nickname} {(p.m/1000).toFixed(1)}km</span>)}{participants.length>5&&<button onClick={()=>setSheet(true)} className="px-2.5 py-1 rounded-full bg-gray-900 text-white">+{participants.length-5}명</button>}<button onClick={()=>setSheet(true)} className="text-gray-400 whitespace-nowrap">전체보기</button></div>}
+      <div className="md:flex md:gap-4 md:items-start">
+      <div className="relative aspect-square md:flex-1 w-full rounded-3xl overflow-hidden bg-gray-100">
         {cover ? <img src={cover} alt="" className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none" draggable={false} onContextMenu={e=>e.preventDefault()} style={{WebkitTouchCallout:'none'}} />
           : <div className="absolute inset-0 grid place-items-center text-gray-400 text-sm">사진을 올려주세요</div>}
         <div className="absolute inset-0 grid" style={{ gridTemplateColumns: `repeat(${cols},1fr)` }}>
@@ -211,6 +215,8 @@ export default function App() {
             </div>
           ))}
         </div>
+      </div>
+      {mode==='room'&&participants.length>0&&<aside className="hidden md:block w-44 max-h-[420px] overflow-y-auto space-y-1.5 text-sm">{participants.map(p=><div key={p.nickname} className="flex justify-between bg-gray-50 rounded-xl px-3 py-2"><span className="font-bold truncate">{p.nickname}</span><span className="text-gray-500">{(p.m/1000).toFixed(1)}km · {p.tiles}칸</span></div>)}</aside>}
       </div>
 
       <div>
@@ -230,6 +236,7 @@ export default function App() {
 
       {mode==='room'&&room&&opened<total&&<button className="text-sm text-gray-500 underline" onClick={async()=>{const g=prompt('무슨 사진일까요? 추리 남기기'); if(g&&supabase){await supabase.from('guesses').upsert({room_id:room.id,anon_id:anonId,nickname:nickname||'익명',guess:g},{onConflict:'room_id,anon_id'}); void loadRoomDistance(room.id);}}}>무슨 사진일까요? 추리 남기기 · 추리 {guessCount}명 참여</button>}
       {opened>=total&&total>0&&<div className="text-center font-black text-lg">🎉 완성! 전체 사진이 공개됐어요{mvp&&<div className="text-sm font-bold text-gray-500">MVP: {mvp}</div>}{guesses.length>0&&<div className="text-sm font-medium text-gray-600">{guesses.map(g=>`${g.nickname}: ${g.guess}`).join(' · ')}</div>}<button className="block mx-auto mt-1 text-sm underline" onClick={()=>{let n=0;setReplay(0);const iv=setInterval(()=>{n+=Math.ceil(total/30);if(n>=total){setReplay(null);clearInterval(iv);}else setReplay(n);},100);}}>리플레이 다시 보기</button></div>}
+      {sheet&&<div className="fixed inset-0 bg-black/40 z-50 flex items-end" onClick={()=>setSheet(false)}><div className="bg-white w-full rounded-t-3xl p-5 max-h-[70vh] overflow-y-auto space-y-2" onClick={e=>e.stopPropagation()}><h2 className="font-black">참여자 {participants.length}명</h2>{participants.map(p=><div key={p.nickname} className="flex justify-between text-sm"><span className="font-bold">{p.nickname}</span><span className="text-gray-500">{(p.m/1000).toFixed(2)}km · {p.tiles}칸</span></div>)}</div></div>}
       {toast && <div className="fixed bottom-5 left-1/2 -translate-x-1/2 bg-gray-900 text-white text-sm px-4 py-2.5 rounded-full shadow" onClick={() => setToast('')}>{toast}</div>}
     </div>
   );
