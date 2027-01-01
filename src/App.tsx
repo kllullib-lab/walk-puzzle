@@ -3,6 +3,7 @@ import { ImagePlus, Share2, Play, Square, Users, User } from 'lucide-react';
 import { createClient } from '@supabase/supabase-js';
 import { unlockedCount, kstDate, streak, haversineM } from './lib';
 import { puzzleOrder } from './utils/puzzleOrder';
+import { collageLayout } from './utils/collage';
 
 const supaUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const supaKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
@@ -132,6 +133,7 @@ export default function App() {
     setContribs(data||[]); setRoomDistanceM((data || []).reduce((s, r) => s + r.distance_m, 0));
     const g = await supabase.from('guesses').select('nickname,guess').eq('room_id', roomId);
     setGuesses(g.data||[]); setGuessCount((g.data||[]).length);
+    const rp=await supabase.from('room_photos').select('nickname,image_url').eq('room_id',roomId); setRoomPhotos(rp.data||[]);
   };
   const createRoom = async () => {
     if (!supabase) { setToast('함께 열기는 서버 설정 후 사용할 수 있어요.'); return; }
@@ -151,6 +153,38 @@ export default function App() {
     void loadRoomDistance(data.id);
   };
 
+  const submitCollagePhoto = async (f: File|undefined) => {
+    if(!f||!supabase||!room) return;
+    const blob = await processPhoto(f,512);
+    const path = `${room.code}/${anonId}.jpg`;
+    await supabase.storage.from('room-collage-sources').upload(path,blob,{upsert:true,contentType:'image/jpeg'});
+    const {data}=supabase.storage.from('room-collage-sources').getPublicUrl(path);
+    await supabase.from('room_photos').upsert({room_id:room.id,user_id:anonId,nickname:nickname||'익명',image_url:data.publicUrl},{onConflict:'room_id,user_id'});
+    void loadRoomDistance(room.id); setToast('사진 제출 완료! 미리보기는 비밀이에요');
+  };
+  const makeCollage = async () => {
+    if(!supabase||!room||roomPhotos.length<2) return;
+    const c=document.createElement('canvas');c.width=1080;c.height=1080;const ctx=c.getContext('2d')!;
+    ctx.fillStyle='#fef9ec';ctx.fillRect(0,0,1080,1080);
+    const layout=collageLayout(room.id,roomPhotos.length);
+    for(let i=0;i<layout.length;i++){
+      const img=new Image();img.crossOrigin='anonymous';
+      await new Promise<void>(res=>{img.onload=()=>res();img.onerror=()=>res();img.src=roomPhotos[i].image_url;});
+      const L=layout[i];ctx.save();ctx.translate(L.x,L.y);ctx.rotate(L.rot);
+      ctx.fillStyle='#fff';ctx.shadowColor='rgba(0,0,0,.18)';ctx.shadowBlur=18;
+      ctx.fillRect(-L.size/2,-L.size/2,L.size,L.size*1.08);
+      ctx.shadowBlur=0;
+      const sc=Math.max((L.size*0.92)/img.width,(L.size*0.92)/img.height);
+      ctx.save();ctx.beginPath();ctx.rect(-L.size*0.46,-L.size*0.46,L.size*0.92,L.size*0.92);ctx.clip();
+      ctx.drawImage(img,-img.width*sc/2,-img.height*sc/2,img.width*sc,img.height*sc);ctx.restore();ctx.restore();
+    }
+    const blob=await new Promise<Blob|null>(res=>c.toBlob(res,'image/jpeg',0.88)); if(!blob) return;
+    const path=`${room.code}/cover.jpg`;
+    await supabase.storage.from('partner-puzzle-covers').upload(path,blob,{upsert:true,contentType:'image/jpeg'});
+    const {data}=supabase.storage.from('partner-puzzle-covers').getPublicUrl(path);
+    await supabase.from('rooms').update({cover_url:data.publicUrl}).eq('id',room.id);
+    setRoom({...room,cover:data.publicUrl+'?v='+Date.now()}); setToast('비밀 콜라주 완성! 이제 걸어서 열어보세요');
+  };
   const saveCard = async () => {
     const W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H;
     const ctx = c.getContext('2d')!;
@@ -175,6 +209,7 @@ export default function App() {
 
   const participants = (()=>{ const m=new Map<string,number>(); contribs.forEach(c=>m.set(c.nickname,(m.get(c.nickname)||0)+c.distance_m)); return [...m.entries()].map(([nickname,m])=>({nickname,m,tiles:Math.floor(m/perTileM)})).sort((a,b)=>b.m-a.m); })();
   const [sheet,setSheet]=useState(false);
+  const [roomPhotos,setRoomPhotos]=useState<{nickname:string;image_url:string}[]>([]);
   const cover = mode === 'room' ? room?.cover : photo;
 
   return (
@@ -234,6 +269,7 @@ export default function App() {
         <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={e => void onPhoto(e.target.files?.[0])} />
       </div>
 
+      {mode==='room'&&room&&<div className="flex flex-wrap items-center gap-2 text-sm"><label className="px-3 py-1.5 rounded-full border font-bold cursor-pointer">내 사진 제출<input type="file" accept="image/*" className="hidden" onChange={e=>void submitCollagePhoto(e.target.files?.[0])}/></label><span className="text-gray-500">사진 {roomPhotos.length}명 제출 완료{roomPhotos.length?` (${roomPhotos.map(p=>p.nickname).join(', ')})`:''}</span>{roomPhotos.length>=2&&localStorage.getItem('wp-room-owner-'+room.id)&&<button onClick={()=>void makeCollage()} className="px-3 py-1.5 rounded-full bg-gray-900 text-white font-bold">비밀 콜라주 생성하고 시작</button>}</div>}
       {mode==='room'&&room&&opened<total&&<button className="text-sm text-gray-500 underline" onClick={async()=>{const g=prompt('무슨 사진일까요? 추리 남기기'); if(g&&supabase){await supabase.from('guesses').upsert({room_id:room.id,anon_id:anonId,nickname:nickname||'익명',guess:g},{onConflict:'room_id,anon_id'}); void loadRoomDistance(room.id);}}}>무슨 사진일까요? 추리 남기기 · 추리 {guessCount}명 참여</button>}
       {opened>=total&&total>0&&<div className="text-center font-black text-lg">🎉 완성! 전체 사진이 공개됐어요{mvp&&<div className="text-sm font-bold text-gray-500">MVP: {mvp}</div>}{guesses.length>0&&<div className="text-sm font-medium text-gray-600">{guesses.map(g=>`${g.nickname}: ${g.guess}`).join(' · ')}</div>}<button className="block mx-auto mt-1 text-sm underline" onClick={()=>{let n=0;setReplay(0);const iv=setInterval(()=>{n+=Math.ceil(total/30);if(n>=total){setReplay(null);clearInterval(iv);}else setReplay(n);},100);}}>리플레이 다시 보기</button></div>}
       {sheet&&<div className="fixed inset-0 bg-black/40 z-50 flex items-end" onClick={()=>setSheet(false)}><div className="bg-white w-full rounded-t-3xl p-5 max-h-[70vh] overflow-y-auto space-y-2" onClick={e=>e.stopPropagation()}><h2 className="font-black">참여자 {participants.length}명</h2>{participants.map(p=><div key={p.nickname} className="flex justify-between text-sm"><span className="font-bold">{p.nickname}</span><span className="text-gray-500">{(p.m/1000).toFixed(2)}km · {p.tiles}칸</span></div>)}</div></div>}
