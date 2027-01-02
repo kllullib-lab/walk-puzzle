@@ -277,13 +277,12 @@ export default function App() {
             <button key={n} onClick={() => setTiles(n)} className={`px-3 py-1.5 rounded-full border ${tiles === n ? 'bg-gray-900 text-white' : 'text-gray-500'}`}>{n}칸 · {n === 25 ? '1km' : '0.3km'}당 1칸</button>
           ))}
         </div>
-      ) : (
+      ) : room ? null : (
         <div className="flex flex-wrap gap-2 text-sm font-bold items-center">
           <input value={nickname} onChange={e => { setNickname(e.target.value); localStorage.setItem('wp-nick', e.target.value); }} placeholder="닉네임" className="border rounded-full px-3 py-1.5 w-28" />
           <input value={roomName} onChange={e=>setRoomName(e.target.value)} placeholder="방 이름" className="border-2 border-[#143A25] rounded-2xl px-3 py-2 bg-white w-32" /><select value={presetKm} onChange={e=>setPresetKm(Number(e.target.value))} className="border-2 border-[#143A25] rounded-2xl px-2 py-2 bg-white"><option value={1}>1km/칸</option><option value={2}>2km/칸</option><option value={5}>5km/칸</option></select><label className="px-3 py-2 rounded-2xl border-2 border-[#143A25] bg-white cursor-pointer">사진 넣기{pendingPhoto&&<span> ✓</span>}{pendingPhoto&&<span className="text-xs text-[#3F5C49]"> (수정)</span>}<input type="file" accept="image/*" className="hidden" onChange={e=>setPendingPhoto(e.target.files?.[0]||null)}/></label><button onClick={createRoom} className="px-4 h-[48px] rounded-[18px] bg-[#FFD23F] border-2 border-[#143A25] shadow-[0_5px_0_#143A25] active:translate-y-1">방 만들기</button>
           <input value={joinCode} onChange={e=>setJoinCode(e.target.value)} placeholder="초대 코드" className="border-2 border-[#143A25] rounded-2xl px-3 py-2 bg-white w-28 uppercase" /><button onClick={() => joinRoom()} className="px-4 min-h-[48px] rounded-[18px] bg-white border-2 border-[#143A25]">코드로 참여</button>
-          {room && <span className="text-gray-500">{room.name} · 코드 {room.code}</span>}{room&&<button onClick={()=>setRoomSheet(true)} className="px-2 py-0.5 rounded-full bg-white border border-[#A9C49B] text-xs font-bold whitespace-nowrap">방 바꾸기 ▾</button>}
-        </div>
+                  </div>
       )}
 
       {mode==='room'&&room&&<button onClick={()=>setSheet(true)} className="mt-2.5 flex items-center justify-between text-xs text-neutral-500 w-full"><span className="flex -space-x-1.5">{(participants.length?participants:[{nickname:nickname||'나'}]).slice(0,3).map((p:any)=><span key={p.nickname} className="w-6 h-6 rounded-full bg-[#7DB36A] text-white grid place-items-center text-[11px] font-bold border-2 border-[#FFF9E6]">{p.nickname.slice(0,1)}</span>)}</span><span className="flex items-center gap-2"><span>{participants.length>1?`${participants[0].nickname} 외 ${participants.length-1}명`:`${participants[0]?.nickname||nickname||'나'}님 참여 중`}</span></span><span className="tabular-nums">{mode==='room'?`함께 ${(totalM/1000).toFixed(1)}km`:`누적 ${(totalM/1000).toFixed(1)}km`}</span></button>}
