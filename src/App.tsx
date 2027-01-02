@@ -256,7 +256,7 @@ export default function App() {
   );
 
   return (
-    <div className="mx-auto max-w-[460px] min-h-dvh px-3 py-3 flex flex-col gap-2.5">
+    <div className="mx-auto max-w-[480px] min-h-dvh px-3 py-3 flex flex-col gap-2.5">
       <header className="h-14 px-1 flex items-center justify-between">
         <button disabled={walking} onClick={()=>setRoomSheet(true)} className="text-lg font-semibold tracking-tight text-neutral-900 whitespace-nowrap truncate max-w-[70%]">{mode==='room'&&room?room.name:'혼자 열기'} ⌄</button>
         <button onClick={()=>{ if(mode==='room'&&room){ navigator.clipboard?.writeText(`${location.origin}/?room=${room.code}`); setToast('초대 링크 복사됐어요'); } else setBlack(b=>!b); }} className="p-2 text-neutral-900" aria-label="공유"><Share2 size={18}/></button>
@@ -278,10 +278,10 @@ export default function App() {
       )}
 
       {mode==='room'&&room&&<button onClick={()=>setSheet(true)} className="mt-2.5 flex items-center justify-between text-xs text-neutral-500 w-full"><span className="flex -space-x-1.5">{(participants.length?participants:[{nickname:nickname||'나'}]).slice(0,3).map((p:any)=><span key={p.nickname} className="w-6 h-6 rounded-full bg-[#7DB36A] text-white grid place-items-center text-[11px] font-bold border-2 border-[#FFF9E6]">{p.nickname.slice(0,1)}</span>)}</span><span className="flex items-center gap-2"><span>{participants.length>1?`${participants[0].nickname} 외 ${participants.length-1}명`:`${participants[0]?.nickname||nickname||'나'}님 참여 중`}</span></span><span className="tabular-nums">{mode==='room'?`함께 ${(totalM/1000).toFixed(1)}km`:`누적 ${(totalM/1000).toFixed(1)}km`}</span></button>}
-      <div className="md:flex md:gap-4 md:items-start">
-      <div className="relative aspect-square md:flex-1 w-full rounded-3xl overflow-hidden bg-gray-100">
+      <div className="flex flex-col w-full">
+      <div className="relative aspect-square w-full rounded-3xl overflow-hidden bg-gray-100">
         {cover ? <img src={cover} alt="" className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none" draggable={false} onContextMenu={e=>e.preventDefault()} style={{WebkitTouchCallout:'none'}} />
-          : <div className="absolute inset-0 grid place-items-center text-gray-400 text-sm">사진을 올려주세요</div>}
+          : null}
         <div className="absolute inset-0 grid" style={{ gridTemplateColumns: `repeat(${cols},1fr)` }}>
           {Array.from({ length: total }, (_, i) => (
             <div key={i} className="relative border border-white/40" onClick={()=>{ if(openSet.has(i)&&mode==='room'){ const o=openerOf(i); if(o) setToast(`${o.nickname}님이 ${(o.distance_m/1000).toFixed(2)}km 걸어서 열었어요!`); } }}>
@@ -291,12 +291,11 @@ export default function App() {
           ))}
         </div>
       </div>
-      {mode==='room'&&participants.length>0&&<aside className="hidden md:block w-44 max-h-[420px] overflow-y-auto space-y-1.5 text-sm">{participants.map(p=><div key={p.nickname} className="flex justify-between bg-gray-50 rounded-xl px-3 py-2"><span className="font-bold truncate">{p.nickname}</span><span className="text-gray-500">{(p.m/1000).toFixed(1)}km · {p.tiles}칸</span></div>)}</aside>}
-      </div>
+            </div>
 
       <div>
         <div className="h-2 rounded-full bg-gray-100 overflow-hidden"><div className="h-full bg-[#2E8B57] transition-all" style={{ width: `${(opened / total) * 100}%` }} /></div>
-        <p className="mt-2 text-sm text-gray-600 font-medium">{opened} / {total}칸 열림 · 다음 칸까지 {Math.ceil(nextM)}m · 연속 {streakDays}일</p>
+        <p className="mt-2 text-[11px] font-normal text-neutral-500 tabular-nums">{opened} / {total}칸 열림 · 다음 칸까지 {Math.ceil(nextM)}m · 연속 {streakDays}일</p>
       </div>
 
       <button onClick={walking ? stopWalk : startWalk} className={`w-full py-5 rounded-3xl text-lg font-black text-white flex items-center justify-center gap-2 ${walking ? 'bg-gray-900' : 'bg-amber-400 text-gray-900'}`}>
