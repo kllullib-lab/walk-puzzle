@@ -54,6 +54,9 @@ export default function App() {
   const [guessCount, setGuessCount] = useState(0);
   const [guesses, setGuesses] = useState<{nickname:string;guess:string}[]>([]);
   const [replay, setReplay] = useState<number|null>(null);
+  const demoComplete = new URLSearchParams(location.search).has('demoComplete');
+  const startReplay=()=>{ setReplay(0); const t=setInterval(()=>setReplay(r=>{ if(r===null||r>=total){clearInterval(t);return null;} return r+1; }), Math.max(20,3000/total)); };
+  useEffect(()=>{ if(demoComplete) startReplay(); },[]);
   const [nickname, setNickname] = useState(localStorage.getItem('wp-nick') || '');
   const watchRef = useRef<number | null>(null);
   const lastRef = useRef<{ lat: number; lon: number } | null>(null);
@@ -211,7 +214,7 @@ export default function App() {
     ctx.fillStyle = '#111827'; ctx.font = 'bold 54px sans-serif';
     ctx.fillText(`${opened} / ${total}칸 열림`, 60, 1130);
     ctx.font = '40px sans-serif'; ctx.fillStyle = '#6b7280';
-    ctx.fillText(opened>=total&&mvp?`완주 달성! MVP: ${mvp}`:`연속 ${streakDays}일 · 오늘 ${(todayM / 1000).toFixed(2)}km`, 60, 1200);
+    ctx.fillText(opened>=total&&mvp?`완주 달성! <button onClick={startReplay} className="underline">다시 보기</button> MVP: ${mvp}`:`연속 ${streakDays}일 · 오늘 ${(todayM / 1000).toFixed(2)}km`, 60, 1200);
     const a = document.createElement('a'); a.download = 'walk-puzzle.png'; a.href = c.toDataURL('image/png'); a.click();
   };
 
