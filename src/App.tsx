@@ -37,7 +37,8 @@ export default function App() {
   const [mode, setMode] = useState<Mode>('solo');
   const [black,setBlack]=useState(false);
   useEffect(()=>{document.body.classList.toggle('black',black);},[black]);
-  const [entered,setEntered]=useState(()=>new URLSearchParams(location.search).has('room'));
+  const [entered,setEntered]=useState(()=>new URLSearchParams(location.search).has('room')||!!localStorage.getItem('wp-last-room'));
+  const [roomSheet,setRoomSheet]=useState(false);
   const [demoOpen,setDemoOpen]=useState<number[]>([2,7,11,14]);
   const [tiles, setTiles] = useState<25 | 100>(100);
   const [photo, setPhoto] = useState<string | null>(null);
@@ -79,7 +80,7 @@ export default function App() {
     const ua = navigator.userAgent;
     if (/KAKAOTALK|Twitter|Daangn|Instagram/i.test(ua)) setToast('인앱 브라우저에서는 GPS가 제한될 수 있어요. 기본 브라우저를 추천해요.');
     const code = new URLSearchParams(location.search).get('room');
-    if (code) { setMode('room'); void joinRoom(code); }
+    if (code) { setMode('room'); void joinRoom(code); } else { const last=localStorage.getItem('wp-last-room'); if(last){ setMode('room'); void joinRoom(last); } }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(()=>{ if(entered) return; const iv=setInterval(()=>{ setDemoOpen(prev=>{ const closed=Array.from({length:25},(_,i)=>i).filter(i=>!prev.includes(i)); if(!closed.length) return [2,7,11,14]; return [...prev,closed[Math.floor(Math.random()*closed.length)]]; }); },2000); return ()=>clearInterval(iv); },[entered]);
@@ -149,15 +150,15 @@ export default function App() {
     const { data, error } = await supabase.from('rooms').insert({ code, name, total_tiles: 100, per_tile_m: perTile }).select().single();
     if (error || !data) { setToast('방 생성에 실패했어요.'); return; }
     localStorage.setItem('wp-room-owner-'+data.id,'1'); setRoom({ id: data.id, code, name, total: 100, perTile }); setRoomDistanceM(0);
-    history.replaceState(null, '', '?room=' + code); if(pendingPhoto){ setTimeout(()=>void submitCollagePhoto(pendingPhoto),300); setPendingPhoto(null);} else setPhotoPopup(true);
+    history.replaceState(null, '', '?room=' + code); localStorage.setItem('wp-last-room',code); const mine=JSON.parse(localStorage.getItem('wp-my-rooms')||'[]'); if(!mine.find((r:any)=>r.code===code)) localStorage.setItem('wp-my-rooms',JSON.stringify([...mine,{code,name}])); if(pendingPhoto){ setTimeout(()=>void submitCollagePhoto(pendingPhoto),300); setPendingPhoto(null);} else setPhotoPopup(true);
   };
   const joinRoom = async (codeRaw?: string) => {
     if (!supabase) { setToast('함께 열기는 서버 설정 후 사용할 수 있어요.'); return; }
     const code = (codeRaw || joinCode || '').trim().toUpperCase(); if (!code) { setToast('초대 코드를 입력해 주세요.'); return; }
     const { data } = await supabase.from('rooms').select('*').eq('code', code).single();
-    if (!data) { setToast('방을 찾지 못했어요.'); return; }
+    if (!data) { localStorage.removeItem('wp-last-room'); setToast('방을 찾지 못했어요.'); return; }
     setRoom({ id: data.id, code: data.code, name: data.name, total: data.total_tiles, cover: data.cover_url || undefined, perTile: data.per_tile_m });
-    void loadRoomDistance(data.id); if(pendingPhoto){ setTimeout(()=>void submitCollagePhoto(pendingPhoto),300); setPendingPhoto(null);} else if(!data.cover_url) setPhotoPopup(true);
+    localStorage.setItem('wp-last-room',data.code); const mine2=JSON.parse(localStorage.getItem('wp-my-rooms')||'[]'); if(!mine2.find((r:any)=>r.code===data.code)) localStorage.setItem('wp-my-rooms',JSON.stringify([...mine2,{code:data.code,name:data.name}])); void loadRoomDistance(data.id); if(pendingPhoto){ setTimeout(()=>void submitCollagePhoto(pendingPhoto),300); setPendingPhoto(null);} else if(!data.cover_url) setPhotoPopup(true);
   };
 
   const submitCollagePhoto = async (f: File|undefined) => {
@@ -275,7 +276,7 @@ export default function App() {
           <input value={nickname} onChange={e => { setNickname(e.target.value); localStorage.setItem('wp-nick', e.target.value); }} placeholder="닉네임" className="border rounded-full px-3 py-1.5 w-28" />
           <input value={roomName} onChange={e=>setRoomName(e.target.value)} placeholder="방 이름" className="border-2 border-[#143A25] rounded-2xl px-3 py-2 bg-white w-32" /><select value={presetKm} onChange={e=>setPresetKm(Number(e.target.value))} className="border-2 border-[#143A25] rounded-2xl px-2 py-2 bg-white"><option value={1}>1km/칸</option><option value={2}>2km/칸</option><option value={5}>5km/칸</option></select><label className="px-3 py-2 rounded-2xl border-2 border-[#143A25] bg-white cursor-pointer">내 사진 고르기<input type="file" accept="image/*" className="hidden" onChange={e=>setPendingPhoto(e.target.files?.[0]||null)}/></label>{pendingPhoto&&<span className="text-[#3F5C49]">사진 선택됨</span>}<button onClick={createRoom} className="px-4 h-[48px] rounded-[18px] bg-[#FFD23F] border-2 border-[#143A25] shadow-[0_5px_0_#143A25] active:translate-y-1">방 만들기</button>
           <input value={joinCode} onChange={e=>setJoinCode(e.target.value)} placeholder="초대 코드" className="border-2 border-[#143A25] rounded-2xl px-3 py-2 bg-white w-28 uppercase" /><button onClick={() => joinRoom()} className="px-4 min-h-[48px] rounded-[18px] bg-white border-2 border-[#143A25]">코드로 참여</button>
-          {room && <span className="text-gray-500">{room.name} · 코드 {room.code}</span>}
+          {room && <span className="text-gray-500">{room.name} · 코드 {room.code}</span>}{room&&<button onClick={()=>setRoomSheet(true)} className="px-2.5 py-1 rounded-full bg-white border-2 border-[#A9C49B] text-xs font-bold whitespace-nowrap">방 바꾸기 ▾</button>}
         </div>
       )}
 
@@ -314,6 +315,7 @@ export default function App() {
       {mode==='room'&&room&&<div className="flex flex-wrap items-center gap-2 text-sm"><label className="px-3 py-1.5 rounded-full border font-bold cursor-pointer">내 사진 제출<input type="file" accept="image/*" className="hidden" onChange={e=>void submitCollagePhoto(e.target.files?.[0])}/></label><span className="text-gray-500">사진 {roomPhotos.length}명 제출 완료{roomPhotos.length?` (${roomPhotos.map(p=>p.nickname).join(', ')})`:''}</span>{roomPhotos.length>=2&&localStorage.getItem('wp-room-owner-'+room.id)&&<button onClick={()=>void makeCollage()} className="px-3 py-1.5 rounded-full bg-gray-900 text-white font-bold">비밀 콜라주 생성하고 시작</button>}</div>}
       {mode==='room'&&room&&opened<total&&<><button className="text-sm text-gray-500 underline" onClick={async()=>{const g=guessText.trim(); if(g&&supabase){const {error}=await supabase.from('guesses').upsert({room_id:room.id,anon_id:anonId,nickname:nickname||'익명',guess:g},{onConflict:'room_id,anon_id'}); if(error){setToast('추리 저장에 실패했어요.');return;} setGuessText(''); void loadRoomDistance(room.id);}}}>추리 남기기 · {guessCount}명 참여</button><input value={guessText} onChange={e=>setGuessText(e.target.value)} placeholder="무슨 사진일까요?" className="border-2 border-[#143A25] rounded-2xl px-3 py-2 bg-white" /></>}
       {opened>=total&&total>0&&<div className="text-center font-black text-lg">🎉 완성! 전체 사진이 공개됐어요{mvp&&<div className="text-sm font-bold text-gray-500">MVP: {mvp}</div>}{guesses.length>0&&<div className="text-sm font-medium text-gray-600">{guesses.map(g=>`${g.nickname}: ${g.guess}`).join(' · ')}</div>}<button className="block mx-auto mt-1 text-sm underline" onClick={()=>{let n=0;setReplay(0);const iv=setInterval(()=>{n+=Math.ceil(total/30);if(n>=total){setReplay(null);clearInterval(iv);}else setReplay(n);},100);}}>리플레이 다시 보기</button></div>}
+      {roomSheet&&<div className="fixed inset-0 bg-black/40 z-50 flex items-end" onClick={()=>setRoomSheet(false)}><div className="bg-[#E8F2DF] w-full rounded-t-3xl p-5 space-y-2" onClick={e=>e.stopPropagation()}><h2 className="font-black text-lg">내 방</h2>{JSON.parse(localStorage.getItem('wp-my-rooms')||'[]').map((r:any)=><button key={r.code} onClick={()=>{setRoomSheet(false);void joinRoom(r.code);}} className="w-full flex justify-between bg-white border-2 border-[#A9C49B] rounded-2xl px-4 py-3 font-bold"><span>{r.name}</span><span>{room?.code===r.code?'✓ 현재 방':r.code}</span></button>)}<button onClick={()=>{setRoomSheet(false);setRoom(null);}} className="w-full py-3.5 rounded-[18px] bg-[#FFD23F] border-2 border-[#143A25] shadow-[0_5px_0_#143A25] font-black">새 방 만들기</button><button onClick={()=>{setRoomSheet(false);setRoom(null);}} className="w-full py-3 rounded-[18px] bg-white border-2 border-[#143A25] font-bold">초대 코드로 입장</button><button onClick={()=>{setRoomSheet(false);setEntered(false);}} className="w-full text-sm text-gray-500 underline">처음 화면 보기</button></div></div>}
       {photoPopup&&room&&<div className="fixed inset-0 bg-black/40 z-50 flex items-end"><div className="bg-[#E8F2DF] w-full rounded-t-3xl border-t-2 border-[#143A25] p-6 space-y-3"><h2 className="font-black text-xl">내 사진 제출하기</h2><input value={nickname} onChange={e=>{setNickname(e.target.value);localStorage.setItem('wp-nick',e.target.value);}} placeholder="닉네임" className="w-full border-2 border-[#143A25] rounded-2xl px-3 py-3 bg-white" /><label className="block w-full py-4 text-center rounded-[18px] bg-[#FFD23F] border-2 border-[#143A25] shadow-[0_5px_0_#143A25] font-black cursor-pointer">내 사진 제출하기<input type="file" accept="image/*" className="hidden" onChange={e=>void submitCollagePhoto(e.target.files?.[0])}/></label><button onClick={()=>setPhotoPopup(false)} className="w-full py-3 rounded-[18px] bg-white border-2 border-[#143A25] font-bold">나중에 할게요</button></div></div>}
       {sheet&&<div className="fixed inset-0 bg-black/40 z-50 flex items-end" onClick={()=>setSheet(false)}><div className="bg-white w-full rounded-t-3xl p-5 max-h-[70vh] overflow-y-auto space-y-2" onClick={e=>e.stopPropagation()}><h2 className="font-black">참여자 {participants.length}명</h2>{participants.map(p=><div key={p.nickname} className="flex justify-between text-sm"><span className="font-bold">{p.nickname}</span><span className="text-gray-500">{(p.m/1000).toFixed(2)}km · {p.tiles}칸</span></div>)}</div></div>}
       {toast && <div className="fixed bottom-5 left-1/2 -translate-x-1/2 bg-gray-900 text-white text-sm px-4 py-2.5 rounded-full shadow" onClick={() => setToast('')}>{toast}</div>}
