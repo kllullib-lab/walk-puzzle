@@ -149,7 +149,7 @@ export default function App() {
     const code = Math.random().toString(36).slice(2, 8).toUpperCase();
     const { data, error } = await supabase.from('rooms').insert({ code, name, total_tiles: 100, per_tile_m: perTile }).select().single();
     if (error || !data) { setToast('방 생성에 실패했어요.'); return; }
-    localStorage.setItem('wp-room-owner-'+data.id,'1'); setRoom({ id: data.id, code, name, total: 100, perTile }); setRoomDistanceM(0);
+    localStorage.setItem('wp-room-owner-'+data.id,'1'); setCreateView(false); setRoom({ id: data.id, code, name, total: roomTiles, perTile }); setRoomDistanceM(0);
     history.replaceState(null, '', '?room=' + code); localStorage.setItem('wp-last-room',code); const mine=JSON.parse(localStorage.getItem('wp-my-rooms')||'[]'); if(!mine.find((r:any)=>r.code===code)) localStorage.setItem('wp-my-rooms',JSON.stringify([...mine,{code,name}])); if(pendingPhoto){ setTimeout(()=>void submitCollagePhoto(pendingPhoto),300); setPendingPhoto(null);} else setPhotoPopup(true);
   };
   const joinRoom = async (codeRaw?: string) => {
