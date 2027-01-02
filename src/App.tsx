@@ -244,7 +244,7 @@ export default function App() {
             ))}
           </div>
         </div>
-        <div className="relative -mt-4 mx-auto w-fit bg-white rounded-full shadow px-4 py-1.5 text-xs font-bold">{demoOpen.length} / 25칸 열림 · 민지님이 +1칸 오픈!</div>
+        <div className="relative -mt-4 mx-auto w-fit bg-white rounded-full shadow px-4 py-1.5 text-xs font-bold">{demoOpen.length} / 25칸 열림 · 히히님이 +1칸 오픈!</div>
         <h1 className="mt-7 text-[32px] leading-tight font-black tracking-tight text-center">걸을수록 열리는<br/>비밀 사진</h1>
         <p className="mt-2 text-center text-gray-500 text-sm">친구들과 각자 한 장씩 몰래 섞고, 같이 걸으며 맞춰보세요.</p>
       </div>
