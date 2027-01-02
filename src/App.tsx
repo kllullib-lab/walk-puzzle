@@ -54,9 +54,8 @@ export default function App() {
   const [guessCount, setGuessCount] = useState(0);
   const [guesses, setGuesses] = useState<{nickname:string;guess:string}[]>([]);
   const [replay, setReplay] = useState<number|null>(null);
-  const demoComplete = new URLSearchParams(location.search).has('demoComplete');
-  const startReplay=()=>{ setReplay(0); const t=setInterval(()=>setReplay(r=>{ if(r===null||r>=total){clearInterval(t);return null;} return r+1; }), Math.max(20,3000/total)); };
-  useEffect(()=>{ if(demoComplete) startReplay(); },[]);
+    const startReplay=()=>{ setReplay(0); const t=setInterval(()=>setReplay(r=>{ if(r===null||r>=total){clearInterval(t);return null;} return r+1; }), Math.max(20,3000/total)); };
+  
   const [nickname, setNickname] = useState(localStorage.getItem('wp-nick') || '');
   const watchRef = useRef<number | null>(null);
   const lastRef = useRef<{ lat: number; lon: number } | null>(null);
