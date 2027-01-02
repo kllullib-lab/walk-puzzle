@@ -140,7 +140,7 @@ export default function App() {
     setContribs(data||[]); setRoomDistanceM((data || []).reduce((s, r) => s + r.distance_m, 0));
     const g = await supabase.from('guesses').select('nickname,guess').eq('room_id', roomId);
     setGuesses(g.data||[]); setGuessCount((g.data||[]).length);
-    const rp=await supabase.from('room_photos').select('nickname,image_url').eq('room_id',roomId); setRoomPhotos(rp.data||[]);
+    const rp=await supabase.from('room_photos').select('id,nickname,image_url,created_at,user_id').eq('room_id',roomId); setRoomPhotos(rp.data||[]);
   };
   const createRoom = async () => {
     if (!supabase) { setToast('함께 열기는 서버 설정 후 사용할 수 있어요.'); return; }
@@ -214,7 +214,8 @@ export default function App() {
     const a = document.createElement('a'); a.download = 'walk-puzzle.png'; a.href = c.toDataURL('image/png'); a.click();
   };
 
-  const participants = (()=>{ const m=new Map<string,number>(); contribs.forEach(c=>m.set(c.nickname,(m.get(c.nickname)||0)+c.distance_m)); return [...m.entries()].map(([nickname,m])=>({nickname,m,tiles:Math.floor(m/perTileM)})).sort((a,b)=>b.m-a.m); })();
+  const [roomPhotos,setRoomPhotos]=useState<{nickname:string;image_url:string;created_at?:string;user_id?:string;id?:string}[]>([]);
+  const participants = (()=>{ const m=new Map<string,{nickname:string;m:number;photoAt?:string}>(); contribs.forEach(c=>{const e=m.get(c.nickname)||{nickname:c.nickname,m:0};e.m+=c.distance_m;m.set(c.nickname,e);}); roomPhotos.forEach(ph=>{ if(!m.has(ph.nickname)) m.set(ph.nickname,{nickname:ph.nickname,m:0,photoAt:ph.created_at}); else m.get(ph.nickname)!.photoAt=ph.created_at; }); return [...m.values()].map(e=>({...e,tiles:Math.floor(e.m/perTileM)})).sort((a,b)=>b.m-a.m||String(a.photoAt||'').localeCompare(String(b.photoAt||''))); })();
   const [sheet,setSheet]=useState(false);
   const [roomName,setRoomName]=useState('');
   const [presetKm,setPresetKm]=useState(1);
@@ -222,8 +223,9 @@ export default function App() {
   const [guessText,setGuessText]=useState('');
   const [pendingPhoto,setPendingPhoto]=useState<File|null>(null);
   const [photoPopup,setPhotoPopup]=useState(false);
-  const [roomPhotos,setRoomPhotos]=useState<{nickname:string;image_url:string}[]>([]);
-  const cover = mode === 'room' ? room?.cover : photo;
+  const [localCover,setLocalCover]=useState<string|null>(null);
+  useEffect(()=>{ if(mode!=='room'||!room||room.cover) return; const firstWalk=contribs.length?contribs.map(c=>c.created_at).sort()[0]:null; const src=(firstWalk?roomPhotos.filter(ph=>!ph.created_at||ph.created_at<=firstWalk):roomPhotos).slice().sort((a,b)=>String(a.created_at||'').localeCompare(String(b.created_at||''))||String(a.id||'').localeCompare(String(b.id||''))); if(src.length<2) return; let cancelled=false; (async()=>{ const c=document.createElement('canvas');c.width=1080;c.height=1080;const ctx=c.getContext('2d')!;ctx.fillStyle='#E8F2DF';ctx.fillRect(0,0,1080,1080);const layout=collageLayout(room.id,src.length); for(let i=0;i<layout.length;i++){ const img=new Image();img.crossOrigin='anonymous'; await new Promise<void>(res=>{img.onload=()=>res();img.onerror=()=>res();img.src=src[i].image_url;}); const L=layout[i];ctx.save();ctx.translate(L.x,L.y);ctx.rotate(L.rot);ctx.fillStyle='#fff';ctx.fillRect(-L.size/2,-L.size/2,L.size,L.size*1.08);const sc=Math.max((L.size*0.92)/img.width,(L.size*0.92)/img.height);ctx.save();ctx.beginPath();ctx.rect(-L.size*0.46,-L.size*0.46,L.size*0.92,L.size*0.92);ctx.clip();ctx.drawImage(img,-img.width*sc/2,-img.height*sc/2,img.width*sc,img.height*sc);ctx.restore();ctx.restore(); } if(!cancelled) setLocalCover(c.toDataURL('image/jpeg',0.88)); })(); return ()=>{cancelled=true;}; },[mode,room?.id,room?.cover,roomPhotos.length,contribs.length]);
+  const cover = mode === 'room' ? (room?.cover || localCover) : photo;
 
 
   if (!entered) return (
@@ -257,8 +259,8 @@ export default function App() {
       <header className="flex items-center justify-between">
         <h1 className="text-xl font-black">산책 퍼즐</h1><button onClick={()=>setBlack(b=>!b)} className="px-3 py-1.5 rounded-full border-2 border-[#143A25] bg-white text-xs font-bold">{black?'그린':'블랙'}</button>
         <div className="flex w-52 rounded-full bg-white/70 border-2 border-[#A9C49B] p-1 text-sm font-bold">
-          <button disabled={walking} onClick={() => setMode('solo')} className={`flex-1 px-3 py-2 rounded-full flex items-center justify-center gap-1 border-2 ${mode === 'solo' ? 'bg-[#FFD23F] border-[#143A25]' : 'bg-white border-[#A9C49B] text-[#3F5C49]'}`}><User size={14} />혼자 열기</button>
-          <button disabled={walking} onClick={() => setMode('room')} className={`flex-1 px-3 py-2 rounded-full flex items-center justify-center gap-1 border-2 ${mode === 'room' ? 'bg-[#FFD23F] border-[#143A25]' : 'bg-white border-[#A9C49B] text-[#3F5C49]'}`}><Users size={14} />함께 열기</button>
+          <button disabled={walking} onClick={() => setMode('solo')} className={`flex-1 px-2 py-2 rounded-full whitespace-nowrap shrink-0 text-[13px] flex items-center justify-center gap-1 border-2 ${mode === 'solo' ? 'bg-[#FFD23F] border-[#143A25]' : 'bg-white border-[#A9C49B] text-[#3F5C49]'}`}><User size={14} />혼자 열기</button>
+          <button disabled={walking} onClick={() => setMode('room')} className={`flex-1 px-2 py-2 rounded-full whitespace-nowrap shrink-0 text-[13px] flex items-center justify-center gap-1 border-2 ${mode === 'room' ? 'bg-[#FFD23F] border-[#143A25]' : 'bg-white border-[#A9C49B] text-[#3F5C49]'}`}><Users size={14} />함께 열기</button>
         </div>
       </header>
 
@@ -277,7 +279,7 @@ export default function App() {
         </div>
       )}
 
-      {mode==='room'&&room&&<div className="flex items-center gap-1.5 overflow-x-auto text-xs font-bold">{participants.length===0&&<span className="px-2.5 py-1 rounded-full bg-white border-2 border-[#A9C49B] whitespace-nowrap">{nickname||'나'} · 참여 중</span>}{participants.slice(0,5).map(p=><span key={p.nickname} className="px-2.5 py-1 rounded-full bg-white border-2 border-[#A9C49B] whitespace-nowrap">{p.nickname} {(p.m/1000).toFixed(1)}km</span>)}{participants.length>5&&<button onClick={()=>setSheet(true)} className="px-2.5 py-1 rounded-full bg-gray-900 text-white">+{participants.length-5}명</button>}<button onClick={()=>setSheet(true)} className="text-gray-400 whitespace-nowrap">전체보기</button></div>}
+      {mode==='room'&&room&&<div className="flex items-center gap-1.5 overflow-x-auto text-xs font-bold">{participants.length===0&&<span className="px-2.5 py-1 rounded-full bg-white border-2 border-[#A9C49B] whitespace-nowrap">{nickname||'나'} · 참여 중</span>}{participants.slice(0,5).map(p=><span key={p.nickname} className="px-2.5 py-1 rounded-full bg-white border-2 border-[#A9C49B] whitespace-nowrap">{p.nickname} {p.m>0?`${(p.m/1000).toFixed(1)}km`:'사진 제출 완료 · 0m'}</span>)}{participants.length>5&&<button onClick={()=>setSheet(true)} className="px-2.5 py-1 rounded-full bg-gray-900 text-white">+{participants.length-5}명</button>}<button onClick={()=>setSheet(true)} className="text-gray-400 whitespace-nowrap">전체보기</button></div>}
       <div className="md:flex md:gap-4 md:items-start">
       <div className="relative aspect-square md:flex-1 w-full rounded-3xl overflow-hidden bg-gray-100">
         {cover ? <img src={cover} alt="" className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none" draggable={false} onContextMenu={e=>e.preventDefault()} style={{WebkitTouchCallout:'none'}} />
