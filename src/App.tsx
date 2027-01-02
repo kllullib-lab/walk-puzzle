@@ -256,7 +256,7 @@ export default function App() {
   );
 
   return (
-    <div className="mx-auto max-w-md min-h-dvh px-3 py-3 flex flex-col gap-2.5">
+    <div className="mx-auto max-w-[460px] min-h-dvh px-3 py-3 flex flex-col gap-2.5">
       <header className="h-14 px-1 flex items-center justify-between">
         <button disabled={walking} onClick={()=>setRoomSheet(true)} className="text-lg font-semibold tracking-tight text-neutral-900 whitespace-nowrap truncate max-w-[70%]">{mode==='room'&&room?room.name:'혼자 열기'} ⌄</button>
         <button onClick={()=>{ if(mode==='room'&&room){ navigator.clipboard?.writeText(`${location.origin}/?room=${room.code}`); setToast('초대 링크 복사됐어요'); } else setBlack(b=>!b); }} className="p-2 text-neutral-900" aria-label="공유"><Share2 size={18}/></button>
@@ -277,7 +277,7 @@ export default function App() {
         </div>
       )}
 
-      {mode==='room'&&room&&<button onClick={()=>setSheet(true)} className="flex items-center gap-2 text-xs text-neutral-500"><span className="flex -space-x-1.5">{(participants.length?participants:[{nickname:nickname||'나'}]).slice(0,3).map((p:any)=><span key={p.nickname} className="w-6 h-6 rounded-full bg-[#7DB36A] text-white grid place-items-center text-[11px] font-bold border-2 border-[#FFF9E6]">{p.nickname.slice(0,1)}</span>)}</span><span>{participants.length>1?`${participants[0].nickname} 외 ${participants.length-1}명`:`${participants[0]?.nickname||nickname||'나'}님 참여 중`}</span></button>}
+      {mode==='room'&&room&&<button onClick={()=>setSheet(true)} className="mt-2.5 flex items-center justify-between text-xs text-neutral-500 w-full"><span className="flex -space-x-1.5">{(participants.length?participants:[{nickname:nickname||'나'}]).slice(0,3).map((p:any)=><span key={p.nickname} className="w-6 h-6 rounded-full bg-[#7DB36A] text-white grid place-items-center text-[11px] font-bold border-2 border-[#FFF9E6]">{p.nickname.slice(0,1)}</span>)}</span><span className="flex items-center gap-2"><span>{participants.length>1?`${participants[0].nickname} 외 ${participants.length-1}명`:`${participants[0]?.nickname||nickname||'나'}님 참여 중`}</span></span><span className="tabular-nums">{mode==='room'?`함께 ${(totalM/1000).toFixed(1)}km`:`누적 ${(totalM/1000).toFixed(1)}km`}</span></button>}
       <div className="md:flex md:gap-4 md:items-start">
       <div className="relative aspect-square md:flex-1 w-full rounded-3xl overflow-hidden bg-gray-100">
         {cover ? <img src={cover} alt="" className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none" draggable={false} onContextMenu={e=>e.preventDefault()} style={{WebkitTouchCallout:'none'}} />
