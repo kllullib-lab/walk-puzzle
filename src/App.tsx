@@ -258,8 +258,8 @@ export default function App() {
   return (
     <div className="mx-auto max-w-md min-h-dvh px-3 py-3 flex flex-col gap-2.5">
       <header className="h-14 px-1 flex items-center justify-between">
-        <button disabled={walking} onClick={()=>setRoomSheet(true)} className="px-4 py-2.5 rounded-full bg-white border-2 border-[#143A25] font-black whitespace-nowrap truncate max-w-[70%]">{mode==='room'&&room?room.name:'혼자 열기'} ▾</button>
-        <button onClick={()=>{ if(mode==='room'&&room){ navigator.clipboard?.writeText(`${location.origin}/?room=${room.code}`); setToast('초대 링크 복사됐어요'); } else setBlack(b=>!b); }} className="p-3 rounded-full bg-white border-2 border-[#143A25]" aria-label="공유"><Share2 size={18}/></button>
+        <button disabled={walking} onClick={()=>setRoomSheet(true)} className="text-lg font-semibold tracking-tight text-neutral-900 whitespace-nowrap truncate max-w-[70%]">{mode==='room'&&room?room.name:'혼자 열기'} ⌄</button>
+        <button onClick={()=>{ if(mode==='room'&&room){ navigator.clipboard?.writeText(`${location.origin}/?room=${room.code}`); setToast('초대 링크 복사됐어요'); } else setBlack(b=>!b); }} className="p-2 text-neutral-900" aria-label="공유"><Share2 size={18}/></button>
       </header>
 
       {mode === 'solo' ? (
@@ -277,7 +277,7 @@ export default function App() {
         </div>
       )}
 
-      {mode==='room'&&room&&<div className="flex items-center gap-1.5 overflow-x-auto text-[11px] font-bold">{participants.length===0&&<span className="px-2 py-0.5 rounded-full bg-white border border-[#A9C49B] whitespace-nowrap">{nickname||'나'} · 참여 중</span>}{participants.slice(0,5).map(p=><span key={p.nickname} className="px-2 py-0.5 rounded-full bg-white border border-[#A9C49B] whitespace-nowrap">{p.nickname} {p.m>0?`${(p.m/1000).toFixed(1)}km`:'사진 제출 완료 · 0m'}</span>)}{participants.length>5&&<button onClick={()=>setSheet(true)} className="px-2.5 py-1 rounded-full bg-gray-900 text-white">+{participants.length-5}명</button>}<button onClick={()=>setSheet(true)} className="text-gray-400 whitespace-nowrap">전체보기</button></div>}
+      {mode==='room'&&room&&<button onClick={()=>setSheet(true)} className="flex items-center gap-2 text-xs text-neutral-500"><span className="flex -space-x-1.5">{(participants.length?participants:[{nickname:nickname||'나'}]).slice(0,3).map((p:any)=><span key={p.nickname} className="w-6 h-6 rounded-full bg-[#7DB36A] text-white grid place-items-center text-[11px] font-bold border-2 border-[#FFF9E6]">{p.nickname.slice(0,1)}</span>)}</span><span>{participants.length>1?`${participants[0].nickname} 외 ${participants.length-1}명`:`${participants[0]?.nickname||nickname||'나'}님 참여 중`}</span></button>}
       <div className="md:flex md:gap-4 md:items-start">
       <div className="relative aspect-square md:flex-1 w-full rounded-3xl overflow-hidden bg-gray-100">
         {cover ? <img src={cover} alt="" className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none" draggable={false} onContextMenu={e=>e.preventDefault()} style={{WebkitTouchCallout:'none'}} />
